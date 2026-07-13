@@ -735,6 +735,10 @@ def apply_sample_to_state(row):
     st.session_state["cf_dga_rate"]  = "OK (≤ T4)"
 
 
+AGE_TUA_THRESHOLD = 25.0   # Tua: age_years >= 25
+CF_BURUK_THRESHOLD = 0.5   # Buruk: condition_factor <= 0.5 (0-1, higher = better)
+
+
 def pick_random_from_quadrant(qkey):
     try:
         df = load_sample_df(SAMPLE_CSV)
@@ -742,7 +746,15 @@ def pick_random_from_quadrant(qkey):
         st.session_state["_sample_error"] = f"Gagal memuat CSV sampel: {e}"
         return
     label = QUADRANT_LABELS[qkey]
-    sub = df[df["quadrant"] == label]
+    is_tua = df["age_years"] >= AGE_TUA_THRESHOLD
+    is_buruk = df["condition_factor"] <= CF_BURUK_THRESHOLD
+    mask = {
+        "Q1": is_tua & is_buruk,
+        "Q2": is_tua & ~is_buruk,
+        "Q3": ~is_tua & is_buruk,
+        "Q4": ~is_tua & ~is_buruk,
+    }[qkey]
+    sub = df[mask]
     if len(sub) == 0:
         st.session_state["_sample_error"] = f"Tidak ada data untuk {label}."
         return
@@ -1328,7 +1340,7 @@ with tab1:
         "(**ERL = MRL**), yaitu rata-rata sisa umur dengan syarat aset sudah bertahan sampai umur sekarang."
     )
     st.latex(r"F = DF \times CF")
-    st.latex(r"\eta_{eff} = \eta \times F")
+    st.latex(r"\eta_{eff} = \eta \cdot F^{1/\beta}")
     st.latex(r"\mathrm{ERL}(t) = \mathrm{MRL}(t) = \frac{\eta_{eff}}{\beta} \, e^{(t/\eta_{eff})^\beta}\,\Gamma\!\left(\frac{1}{\beta},\left(\frac{t}{\eta_{eff}}\right)^\beta\right)")
     st.caption(
         "Keterangan: t = umur aset sekarang, β = bentuk kurva Weibull, η_eff = skala umur setelah dikoreksi kondisi, "
@@ -1524,8 +1536,17 @@ with tab3:
                 ],
             }), use_container_width=True, hide_index=True)
         with c2:
-            st.markdown("**Contoh 10 hasil simulasi pertama**")
-            st.dataframe(mc_result["draw_df"].head(10).round(4), use_container_width=True, hide_index=True)
+            st.markdown("**Contoh 100 hasil simulasi pertama**")
+            with st.container(height=300, border=True):
+                st.markdown(
+                    "<div style='height:1.75rem'></div>", unsafe_allow_html=True
+                )
+                st.dataframe(
+                    mc_result["draw_df"].head(100).round(4),
+                    width="stretch",
+                    height="stretch",
+                    hide_index=True,
+                )
 
         st.info(
             "Monte Carlo saya gunakan untuk menunjukkan bahwa umur sisa aset tidak sebaiknya dibaca sebagai "
